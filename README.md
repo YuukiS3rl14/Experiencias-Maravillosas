@@ -41,13 +41,3 @@ python3 -m venv --without-pip .venv
 ```
 
 Abre [la página local](http://127.0.0.1:8000/) en el navegador. La carpeta `.venv/` se genera en cada equipo y está excluida de Git.
-
-## Mapas y Google Maps
-
-El mapa interactivo usa Leaflet 1.9.4, con cartografía de CARTO y datos de OpenStreetMap. El navegador descarga esos recursos por Internet. Las fichas y sus enlaces siguen disponibles si falla el mapa.
-
-Los botones **Cómo llegar** abren una URL pública de Google Maps con las coordenadas de destino. Esta integración funciona sin clave de API. [Documentación de Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)
-
-## Publicación en GitHub Pages
-
-Para servir la URL de la demo, coloca `index.html`, `style.css`, `script.js` e `imagenes/` en la carpeta `Experiencias Maravillosas/` de la fuente de publicación de `YuukiS3rl14.github.io`. Conserva las rutas relativas y las mayúsculas de los archivos. [Configuración de la fuente de publicación](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
