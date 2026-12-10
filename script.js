@@ -188,7 +188,8 @@
     const navigation = document.getElementById('site-nav');
     const mapElement = document.getElementById('main-map');
     const mapStatus = document.getElementById('map-status');
-    const defaultCenter = [-33.6, -70.9];
+    const missionMaps = document.getElementById('mission-maps');
+    const defaultCenter = { lat: -33.6, lng: -70.9 };
     const defaultZoom = 8;
     let map;
 
@@ -312,89 +313,143 @@
         modal.scrollTop = 0;
     }
 
-    function newTileLayer(leaflet) {
-        return leaflet.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-            attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>'
-        });
+    function showMapError() {
+        map = undefined;
+        mapElement.hidden = true;
+        missionMaps.hidden = true;
+        mapStatus.textContent = 'El mapa interactivo no está disponible. Usa «Cómo llegar» en cada ficha para abrir la ruta en Google Maps.';
+        mapStatus.hidden = false;
     }
 
-    function mapIcon(leaflet, reference = false) {
-        return leaflet.divIcon({
-            className: reference ? 'map-pin map-pin-reference' : 'map-pin',
-            html: '<span aria-hidden="true"></span>',
-            iconSize: [24, 24],
-            iconAnchor: [12, 12],
-            popupAnchor: [0, -12]
-        });
+    function mapPosition([lat, lng]) {
+        return { lat, lng };
     }
 
-    function initMainMap(leaflet) {
-        mapStatus.hidden = true;
-        mapElement.hidden = false;
-        const instance = leaflet.map(mapElement, { scrollWheelZoom: false }).setView(defaultCenter, defaultZoom);
-        const markers = leaflet.featureGroup().addTo(instance);
-        const tiles = newTileLayer(leaflet);
-        let tileFailed = false;
-
-        tiles.on('loading', () => { tileFailed = false; });
-        tiles.on('tileerror', () => {
-            tileFailed = true;
-            mapStatus.textContent = 'La cartografía no se cargó por completo. Puedes usar los marcadores o abrir Google Maps desde las fichas.';
-            mapStatus.hidden = false;
+    function addMapMarker(instance, { coords, name }, { reference = false, clickable = false } = {}) {
+        const marker = new google.maps.marker.AdvancedMarkerElement({
+            map: instance,
+            position: mapPosition(coords),
+            title: name,
+            gmpClickable: clickable,
+            anchorTop: '-50%'
         });
-        tiles.on('load', () => { mapStatus.hidden = !tileFailed; });
-        tiles.addTo(instance);
-        return { leaflet, instance, markers, pin: mapIcon(leaflet) };
+        const pin = document.createElement('div');
+        pin.className = reference ? 'map-pin map-pin-reference' : 'map-pin';
+        pin.setAttribute('aria-hidden', 'true');
+        pin.append(document.createElement('span'));
+        marker.append(pin);
+        return marker;
     }
 
     function updateMap(results) {
         if (!map) return;
 
-        map.markers.clearLayers();
-        for (const vineyard of results) {
-            const popup = document.createElement('div');
-            popup.className = 'map-popup';
-            const title = document.createElement('strong');
-            title.textContent = vineyard.name;
-            popup.append(title, detailsButton(vineyard, 'button button-outline'), directionsLink(vineyard, 'Cómo llegar'));
+        const { instance, infoWindow, markers } = map;
+        infoWindow.close();
+        markers.forEach(marker => { marker.map = null; });
+        const bounds = new google.maps.LatLngBounds();
 
-            map.leaflet.marker(vineyard.coords, { icon: map.pin, alt: vineyard.name, title: vineyard.name })
-                .bindPopup(popup)
-                .addTo(map.markers);
-        }
+        map.markers = results.map(vineyard => {
+            const marker = addMapMarker(instance, vineyard, { clickable: true });
+            bounds.extend(mapPosition(vineyard.coords));
+            marker.addEventListener('gmp-click', () => {
+                const popup = document.createElement('div');
+                popup.className = 'map-popup';
+                const title = document.createElement('strong');
+                title.textContent = vineyard.name;
+                popup.append(title, detailsButton(vineyard, 'button button-outline'), directionsLink(vineyard, 'Cómo llegar'));
+                infoWindow.setOptions({ content: popup, ariaLabel: vineyard.name });
+                infoWindow.open({ map: instance, anchor: marker });
+            });
+            return marker;
+        });
 
-        if (results.length) {
-            map.instance.fitBounds(map.markers.getBounds(), { padding: [30, 30], maxZoom: 12, animate: false });
+        if (results.length > 1) {
+            instance.fitBounds(bounds, 36);
+        } else if (results.length === 1) {
+            instance.setCenter(mapPosition(results[0].coords));
+            instance.setZoom(12);
         } else {
-            map.instance.setView(defaultCenter, defaultZoom, { animate: false });
+            instance.setCenter(defaultCenter);
+            instance.setZoom(defaultZoom);
         }
     }
 
-    function initMissionMaps(leaflet) {
-        const options = {
-            zoomControl: false, attributionControl: true, scrollWheelZoom: false, dragging: false,
-            doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false
-        };
-        const references = [[-33.4372, -70.6506], [-34.1708, -70.7444]];
-        const referencePin = mapIcon(leaflet, true);
-        const vineyardPin = mapIcon(leaflet);
-        document.getElementById('mission-maps').hidden = false;
+    function initMissionMaps(options) {
+        const references = [
+            { name: 'Santiago', coords: [-33.4372, -70.6506] },
+            { name: 'Rancagua', coords: [-34.1708, -70.7444] }
+        ];
+        missionMaps.hidden = false;
 
         for (const id of ['map-current', 'map-solution']) {
-            const preview = leaflet.map(id, options);
-            newTileLayer(leaflet).addTo(preview);
-            const points = leaflet.featureGroup().addTo(preview);
-            for (const coords of references) {
-                leaflet.marker(coords, { icon: referencePin, interactive: false, keyboard: false }).addTo(points);
+            const preview = new google.maps.Map(document.getElementById(id), {
+                ...options,
+                maxZoom: 8,
+                gestureHandling: 'none',
+                keyboardShortcuts: false
+            });
+            const bounds = new google.maps.LatLngBounds();
+            for (const reference of references) {
+                addMapMarker(preview, reference, { reference: true });
+                bounds.extend(mapPosition(reference.coords));
             }
             if (id === 'map-solution') {
                 for (const vineyard of vineyards) {
-                    leaflet.marker(vineyard.coords, { icon: vineyardPin, interactive: false, keyboard: false }).addTo(points);
+                    addMapMarker(preview, vineyard);
+                    bounds.extend(mapPosition(vineyard.coords));
                 }
             }
-            preview.fitBounds(points.getBounds(), { padding: [18, 18], maxZoom: 8 });
-            preview.attributionControl.setPrefix(false);
+            preview.fitBounds(bounds, 24);
         }
+    }
+
+    function initMaps() {
+        const key = document.querySelector('meta[name="google-maps-api-key"]').content.trim();
+        if (!key) {
+            showMapError();
+            return;
+        }
+
+        const mapId = document.querySelector('meta[name="google-maps-map-id"]').content.trim() || 'DEMO_MAP_ID';
+        const script = document.createElement('script');
+        const url = new URL('https://maps.googleapis.com/maps/api/js');
+        url.search = new URLSearchParams({
+            key, loading: 'async', callback: 'initVineyardMaps', libraries: 'marker', language: 'es', region: 'CL', v: 'weekly'
+        });
+        let authenticationFailed = false;
+        window.gm_authFailure = () => {
+            authenticationFailed = true;
+            showMapError();
+        };
+        window.initVineyardMaps = () => {
+            delete window.initVineyardMaps;
+            if (authenticationFailed) return;
+
+            try {
+                const options = { mapId, center: defaultCenter, zoom: defaultZoom, disableDefaultUI: true };
+                mapElement.hidden = false;
+                map = {
+                    instance: new google.maps.Map(mapElement, { ...options, gestureHandling: 'cooperative', zoomControl: true }),
+                    infoWindow: new google.maps.InfoWindow({ maxWidth: 260 }),
+                    markers: []
+                };
+                updateMap(findVineyards());
+                initMissionMaps(options);
+                if (!authenticationFailed) mapStatus.hidden = true;
+            } catch (error) {
+                showMapError();
+                console.error(error);
+            }
+        };
+        script.src = url.href;
+        script.async = true;
+        script.addEventListener('error', () => {
+            delete window.initVineyardMaps;
+            showMapError();
+        }, { once: true });
+        mapStatus.textContent = 'Cargando Google Maps…';
+        document.head.append(script);
     }
 
     function filterAndRender() {
@@ -436,11 +491,5 @@
     catalog.hidden = false;
     filterAndRender();
 
-    if (window.L) {
-        map = initMainMap(window.L);
-        updateMap(findVineyards());
-        initMissionMaps(window.L);
-    } else {
-        mapStatus.textContent = 'El mapa interactivo no se pudo cargar. Usa «Cómo llegar» en cada ficha para abrir la ruta en Google Maps.';
-    }
+    initMaps();
 });

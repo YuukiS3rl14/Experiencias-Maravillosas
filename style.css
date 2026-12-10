@@ -268,12 +268,13 @@ button, input, select { font: inherit; }
     isolation: isolate;
     border: 1px solid var(--line);
     border-radius: var(--radius);
+    overflow: hidden;
     background: #e9e3d8;
 }
 
 .map-preview { height: 15rem; margin-top: 1rem; }
 .map-status { margin-bottom: 0.75rem; }
-.map-pin { display: grid; place-items: center; }
+.map-pin { display: grid; place-items: center; width: 24px; height: 24px; }
 
 .map-pin span {
     width: 1rem;
@@ -289,7 +290,7 @@ button, input, select { font: inherit; }
 .map-popup { display: grid; gap: 0.45rem; }
 .map-popup strong { padding-right: 0.4rem; }
 .map-popup .button { justify-self: start; }
-.leaflet-container .map-popup a { color: var(--wine); }
+.map-popup a { color: var(--wine); }
 
 .vineyard-dialog {
     width: min(calc(100% - 2rem), 44rem);
