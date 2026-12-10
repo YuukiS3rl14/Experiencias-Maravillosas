@@ -2,7 +2,7 @@
 
 ## Demo
 
-[Ver en GitHub Pages](https://yuukis3rl14.github.io/Experiencias%20Maravillosas/)
+[Ver en GitHub Pages](https://yuukis3rl14.github.io/Experiencias-Maravillosas/)
 
 [![Vista previa de la portada de Experiencias Maravillosas](docs/demo.jpg)](https://yuukis3rl14.github.io/Experiencias%20Maravillosas/)
 
